@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>ProZone SIEM · Threat Operations Center</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@100;200;300;400;500;700&family=Syne:wght@400;600;700;800&display=swap');
+
+:root {
+  --ink:   #03080f;
+  --ink2:  #060e18;
+  --ink3:  #0a1624;
+  --glass: rgba(6,14,24,0.85);
+  --rim:   rgba(14,200,255,0.10);
+  --rim2:  rgba(14,200,255,0.22);
+  --rim3:  rgba(14,200,255,0.40);
+  --neon:  #0ec8ff;
+  --fire:  #ff3060;
+  --jade:  #00f5a0;
+  --amber: #ffa820;
+  --violet:#9b5de5;
+  --dim:   #4a7a9b;
+  --txt:   #c8e0f0;
+  --hi:    #ffffff;
+  --gn:    0 0 24px rgba(14,200,255,0.30);
+  --gf:    0 0 24px rgba(255,48,96,0.30);
+  --gj:    0 0 24px rgba(0,245,160,0.25);
+}
+
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--ink);
+  font-family:'JetBrains Mono',monospace;
+  color:var(--txt);
+  overflow-x:hidden;
+  cursor:none;
+  min-height:100vh;
+}
+
+/* CUSTOM CURSOR */
+.cursor{position:fixed;pointer-events:none;z-index:99999;mix-blend-mode:screen;}
+.cursor-dot{width:6px;height:6px;background:var(--neon);border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 10px var(--neon);transition:transform .1s;}
+.cursor-ring{width:28px;height:28px;border:1px solid rgba(14,200,255,0.5);border-radius:50%;transform:translate(-50%,-50%);transition:all .12s ease;position:absolute;top:0;left:0;}
+
+/* BACKGROUND LAYERS */
+#bg-canvas{position:fixed;inset:0;z-index:0;pointer-events:none;}
+.hex-grid{position:fixed;inset:0;z-index:1;pointer-events:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100'%3E%3Cpolygon points='28,2 54,16 54,44 28,58 2,44 2,16' fill='none' stroke='rgba(14,200,255,0.04)' stroke-width='1'/%3E%3Cpolygon points='28,52 54,66 54,94 28,108 2,94 2,66' fill='none' stroke='rgba(14,200,255,0.04)' stroke-width='1'/%3E%3C/svg%3E");
+  background-size:56px 100px;
+}
+.noise{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:.025;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size:200px 200px;
+}
+.vgn{position:fixed;inset:0;z-index:3;pointer-events:none;
+  background:radial-gradient(ellipse 80% 80% at 50% 50%, transparent 40%, rgba(3,8,15,.92) 100%);
+}
+.scan{position:fixed;inset:0;z-index:4;pointer-events:none;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.04) 2px,rgba(0,0,0,.04) 3px);
+}
+
+/* LOADER */
+#loader{
+  position:fixed;inset:0;z-index:9999;
+  background:var(--ink);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;
+  transition:opacity 1s ease;
+}
+.ld-hex-wrap{position:relative;width:130px;height:130px;}
+.ld-hex-wrap svg{width:100%;height:100%;}
+.ld-hex-outer{animation:rots 3s linear infinite;}
+.ld-hex-inner{animation:rots 2s linear infinite reverse;}
+@keyframes rots{to{transform:rotate(360deg);transform-origin:65px 65px;}}
+.ld-core{
+  position:absolute;inset:30px;
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  background:conic-gradient(from 0deg,var(--fire),var(--neon),var(--jade),var(--violet),var(--fire));
+  animation:spin 2s linear infinite;
+  filter:blur(2px);
+}
+@keyframes spin{to{transform:rotate(360deg);}}
+.ld-pct{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-family:'Syne',sans-serif;font-size:22px;font-weight:800;
+  color:var(--hi);z-index:2;
+}
+.ld-label{font-size:10px;letter-spacing:5px;color:var(--neon);text-transform:uppercase;}
+.ld-steps{display:flex;flex-direction:column;gap:4px;width:280px;}
+.ld-step{display:flex;align-items:center;gap:10px;font-size:9px;letter-spacing:2px;color:#a0c4d8;transition:color .3s;}
+.ld-step.done{color:var(--jade);}
+.ld-step.active{color:var(--neon);}
+.ld-step-dot{width:5px;height:5px;border-radius:50%;background:currentColor;flex-shrink:0;}
+.ld-bar-wrap{width:280px;height:1px;background:var(--rim);}
+.ld-bar-fill{height:100%;width:0;background:linear-gradient(90deg,var(--neon),var(--jade));transition:width .4s ease;box-shadow:var(--gn);}
+
+/* MAIN */
+#app{position:relative;z-index:10;opacity:0;transition:opacity .9s;}
+#app.vis{opacity:1;}
+
+/* TOP STATUS BAR */
+.statusbar{
+  background:rgba(3,8,15,.98);
+  border-bottom:1px solid var(--rim2);
+  padding:0 28px;height:36px;
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:8px;letter-spacing:2px;
+  backdrop-filter:blur(20px);
+  position:sticky;top:0;z-index:200;
+}
+.sb-left{display:flex;align-items:center;gap:20px;color:#a0c4d8;}
+.sb-alert{
+  display:flex;align-items:center;gap:6px;
+  color:var(--fire);
+  animation:sbp 1.5s ease-in-out infinite;
+}
+@keyframes sbp{0%,100%{opacity:1}50%{opacity:.5}}
+.sb-dot{width:5px;height:5px;border-radius:50%;background:var(--fire);box-shadow:0 0 6px var(--fire);}
+.sb-sep{color:#a0c4d8;opacity:.5;}
+.sb-right{display:flex;align-items:center;gap:20px;}
+.sb-live{display:flex;align-items:center;gap:5px;color:var(--jade);}
+.sb-live-dot{width:5px;height:5px;border-radius:50%;background:var(--jade);box-shadow:0 0 8px var(--jade);animation:blink 1s step-end infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.1}}
+#sb-clock{color:#a0c4d8;}
+
+/* HEADER */
+header{
+  background:rgba(3,8,15,.95);
+  border-bottom:1px solid var(--rim);
+  backdrop-filter:blur(20px);
+  padding:0 28px;height:68px;
+  display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:36px;z-index:199;
+}
+.logo{display:flex;align-items:center;gap:16px;}
+.logo-mark{
+  width:44px;height:44px;position:relative;
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  background:linear-gradient(135deg,var(--neon),var(--fire) 50%,var(--violet));
+  animation:lmpulse 4s ease-in-out infinite;
+}
+@keyframes lmpulse{
+  0%,100%{filter:drop-shadow(0 0 8px var(--neon)) brightness(1);}
+  50%{filter:drop-shadow(0 0 20px var(--fire)) brightness(1.4);}
+}
+.logo-mark::after{
+  content:'';position:absolute;inset:4px;
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  background:var(--ink);
+}
+.logo-text{line-height:1.15;}
+.logo-name{
+  font-family:'Syne',sans-serif;font-size:20px;font-weight:800;
+  letter-spacing:2px;
+  background:linear-gradient(90deg,var(--hi),var(--neon) 60%,var(--jade));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.logo-tagline{font-size:8px;letter-spacing:4px;color:#a0c4d8;margin-top:1px;}
+
+.nav{display:flex;align-items:center;gap:1px;}
+.nav-item{
+  padding:8px 20px;border:1px solid transparent;
+  font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:2px;
+  color:#a0c4d8;cursor:pointer;background:transparent;
+  text-transform:uppercase;transition:all .2s;position:relative;
+}
+.nav-item.active,.nav-item:hover{
+  color:var(--neon);border-color:var(--rim2);
+  background:rgba(14,200,255,.05);
+}
+.nav-item.active::after{
+  content:'';position:absolute;bottom:-1px;left:0;right:0;height:1px;
+  background:var(--neon);box-shadow:var(--gn);
+}
+
+.hdr-right{display:flex;align-items:center;gap:12px;}
+.threat-chip{
+  padding:6px 14px;
+  border:1px solid rgba(255,48,96,.5);
+  background:rgba(255,48,96,.07);
+  font-size:8px;letter-spacing:2px;color:var(--fire);
+  animation:tcp 2s ease-in-out infinite;
+  display:flex;align-items:center;gap:6px;
+}
+@keyframes tcp{0%,100%{box-shadow:none}50%{box-shadow:0 0 12px rgba(255,48,96,.3)}}
+.model-chip{
+  padding:6px 14px;
+  border:1px solid var(--rim2);
+  background:rgba(14,200,255,.05);
+  font-size:8px;letter-spacing:2px;color:var(--neon);
+}
+
+/* PAGE CONTENT */
+.page{max-width:1900px;margin:0 auto;padding:20px 28px 40px;}
+
+/* SECTION LABEL */
+.section-label{
+  font-size:8px;letter-spacing:4px;color:#a0c4d8;text-transform:uppercase;
+  margin-bottom:12px;display:flex;align-items:center;gap:12px;
+}
+.section-label::after{content:'';flex:1;height:1px;background:var(--rim);}
+
+/* KPI ROW */
+.kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:10px;}
+.kpi{
+  background:var(--glass);
+  border:1px solid var(--rim);
+  padding:0;overflow:hidden;
+  position:relative;
+  transition:all .25s;
+  animation:fadeSlide .6s ease both;
+}
+.kpi:hover{border-color:var(--rim3);transform:translateY(-3px);box-shadow:0 16px 48px rgba(0,0,0,.6);}
+.kpi-top{
+  padding:16px 18px 12px;
+  border-bottom:1px solid var(--rim);
+  position:relative;
+}
+.kpi-top::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:var(--kc,var(--neon));
+  box-shadow:0 0 12px var(--kc,var(--neon));
+}
+.kpi-label{font-size:7px;letter-spacing:3px;color:#a0c4d8;text-transform:uppercase;margin-bottom:10px;}
+.kpi-val{
+  font-family:'Syne',sans-serif;font-size:38px;font-weight:800;line-height:1;
+  color:var(--kc,var(--neon));
+  text-shadow:0 0 30px var(--kc,var(--neon));
+}
+.kpi-bot{
+  padding:8px 18px;
+  display:flex;align-items:center;justify-content:space-between;
+}
+.kpi-sub{font-size:8px;color:#a0c4d8;letter-spacing:1px;}
+.kpi-icon{font-size:11px;color:var(--kc,var(--neon));opacity:.4;}
+
+/* SPARK (mini trend) */
+.kpi-spark{height:28px;padding:6px 18px 0;}
+
+/* MODEL ACCURACY */
+.model-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;}
+.model-card{
+  background:var(--glass);border:1px solid var(--rim);
+  padding:18px 22px;
+  display:flex;align-items:center;gap:20px;
+  animation:fadeSlide .7s ease both;
+  position:relative;overflow:hidden;
+}
+.model-card::after{
+  content:'';position:absolute;top:-40px;right:-40px;
+  width:120px;height:120px;
+  background:radial-gradient(circle,var(--mc,var(--neon)) 0%,transparent 70%);
+  opacity:.04;
+}
+.ring-wrap{position:relative;width:80px;height:80px;flex-shrink:0;}
+.ring-wrap svg{width:100%;height:100%;transform:rotate(-90deg);}
+.ring-bg{fill:none;stroke:var(--rim2);stroke-width:5;}
+.ring-fg{fill:none;stroke-width:5;stroke-linecap:round;transition:stroke-dashoffset 2s cubic-bezier(.4,0,.2,1);}
+.ring-fg.iso{stroke:var(--neon);filter:drop-shadow(0 0 4px var(--neon));}
+.ring-fg.lr{stroke:var(--jade);filter:drop-shadow(0 0 4px var(--jade));}
+.ring-label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.ring-pct{font-family:'Syne',sans-serif;font-size:16px;font-weight:800;line-height:1;}
+.ring-pct.iso{color:var(--neon);}
+.ring-pct.lr{color:var(--jade);}
+.ring-type{font-size:6px;letter-spacing:2px;color:#a0c4d8;margin-top:2px;}
+.model-info{}
+.model-name{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:var(--hi);letter-spacing:1px;}
+.model-algo{font-size:8px;letter-spacing:2px;color:#a0c4d8;margin-top:2px;text-transform:uppercase;}
+.model-desc{font-size:10px;color:var(--txt);margin-top:8px;line-height:1.6;max-width:340px;}
+.model-tags{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;}
+.tag{font-size:7px;letter-spacing:2px;padding:3px 8px;border:1px solid;text-transform:uppercase;}
+.tag.iso{border-color:rgba(14,200,255,.3);color:var(--neon);}
+.tag.lr{border-color:rgba(0,245,160,.3);color:var(--jade);}
+.tag.n{border-color:var(--rim);color:#a0c4d8;}
+
+/* GRID LAYOUTS */
+.g3{display:grid;grid-template-columns:1.1fr 1fr 300px;gap:10px;margin-bottom:10px;}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:10px;}
+
+/* PANEL */
+.panel{
+  background:var(--glass);border:1px solid var(--rim);
+  padding:18px;position:relative;overflow:hidden;
+  animation:fadeSlide .8s ease both;
+}
+.panel::before{
+  content:'';position:absolute;top:0;left:20%;right:20%;height:1px;
+  background:linear-gradient(90deg,transparent,var(--neon),transparent);
+  opacity:.15;
+}
+.panel-title{
+  font-size:7px;letter-spacing:4px;text-transform:uppercase;
+  color:#a0c4d8;margin-bottom:14px;
+  display:flex;align-items:center;gap:8px;
+}
+.ptick{width:2px;height:10px;background:var(--ptc,var(--neon));box-shadow:0 0 6px var(--ptc,var(--neon));flex-shrink:0;}
+.ch{height:200px;position:relative;}
+.ch.tall{height:250px;}
+.ch.xl{height:320px;}
+
+/* CORNER MARKS */
+.cm{position:absolute;width:12px;height:12px;border-color:rgba(14,200,255,.2);border-style:solid;}
+.cm.tl{top:6px;left:6px;border-width:1px 0 0 1px;}
+.cm.tr{top:6px;right:6px;border-width:1px 1px 0 0;}
+.cm.bl{bottom:6px;left:6px;border-width:0 0 1px 1px;}
+.cm.br{bottom:6px;right:6px;border-width:0 1px 1px 0;}
+
+/* SIDE PANEL (spans rows) */
+.panel.span2{grid-row:1/3;}
+
+/* IP CARDS */
+.ip-section{background:var(--glass);border:1px solid var(--rim);padding:18px;margin-bottom:10px;animation:fadeSlide .85s ease both;}
+.ip-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px;}
+.ip-card{
+  background:rgba(255,48,96,.04);
+  border:1px solid rgba(255,48,96,.12);
+  padding:12px 14px;position:relative;overflow:hidden;
+  transition:all .2s;cursor:default;
+}
+.ip-card:hover{background:rgba(255,48,96,.09);border-color:rgba(255,48,96,.35);transform:translateY(-2px);}
+.ip-card::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(255,48,96,.5),transparent);
+}
+.ip-flag{font-size:7px;letter-spacing:2px;color:#a0c4d8;margin-bottom:4px;}
+.ip-addr{font-size:10px;color:var(--fire);letter-spacing:1px;word-break:break-all;}
+.ip-events{
+  font-family:'Syne',sans-serif;font-size:22px;font-weight:800;
+  color:var(--hi);margin-top:6px;
+}
+.ip-sub{font-size:7px;color:#a0c4d8;letter-spacing:2px;}
+.ip-bar{height:2px;background:var(--rim);margin-top:8px;overflow:hidden;}
+.ip-bar-fill{height:100%;background:var(--fire);box-shadow:0 0 6px var(--fire);}
+
+/* THREAT TABLE */
+.threat-section{background:var(--glass);border:1px solid var(--rim);padding:18px;margin-bottom:10px;animation:fadeSlide 1s ease both;}
+.threat-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;}
+.threat-title{font-size:7px;letter-spacing:4px;text-transform:uppercase;color:#a0c4d8;display:flex;align-items:center;gap:8px;}
+.threat-count{
+  font-size:9px;letter-spacing:2px;color:var(--fire);
+  padding:3px 12px;border:1px solid rgba(255,48,96,.3);background:rgba(255,48,96,.07);
+}
+.tscroll{overflow-x:auto;max-height:380px;overflow-y:auto;}
+.tscroll::-webkit-scrollbar{width:3px;height:3px;}
+.tscroll::-webkit-scrollbar-track{background:transparent;}
+.tscroll::-webkit-scrollbar-thumb{background:var(--dim);}
+table{width:100%;border-collapse:collapse;}
+thead{position:sticky;top:0;z-index:5;}
+th{
+  background:rgba(3,8,15,.98);
+  padding:8px 12px;text-align:left;
+  font-size:7px;letter-spacing:2px;color:#a0c4d8;
+  border-bottom:1px solid var(--rim2);white-space:nowrap;
+}
+td{
+  padding:9px 12px;border-bottom:1px solid rgba(14,200,255,.03);
+  font-size:11px;transition:background .15s;white-space:nowrap;
+}
+tr:hover td{background:rgba(14,200,255,.025);}
+.badge{
+  display:inline-block;padding:2px 8px;
+  font-size:7px;letter-spacing:1px;border:1px solid;
+}
+.badge.Critical,.badge.critical{border-color:var(--fire);color:var(--fire);background:rgba(255,48,96,.1);}
+.badge.High,.badge.high{border-color:#ff7a1a;color:#ff7a1a;background:rgba(255,122,26,.1);}
+.badge.Medium,.badge.medium{border-color:var(--amber);color:var(--amber);background:rgba(255,168,32,.1);}
+.badge.Low,.badge.low{border-color:var(--jade);color:var(--jade);background:rgba(0,245,160,.07);}
+.score-cell{display:flex;align-items:center;gap:6px;}
+.score-bar{height:2px;border-radius:1px;}
+.score-bar.Critical{background:var(--fire);box-shadow:0 0 5px var(--fire);}
+.score-bar.High{background:#ff7a1a;}
+.score-bar.Medium{background:var(--amber);}
+.score-bar.Low{background:var(--jade);}
+.score-num{font-size:8px;color:#a0c4d8;}
+td.t-ip{color:var(--fire);font-size:10px;letter-spacing:.5px;}
+td.t-user{color:var(--neon);font-size:10px;}
+td.t-ts{color:#a0c4d8;font-size:9px;}
+td.t-idx{color:#a0c4d8;font-size:8px;}
+td.t-dept{color:#c8e0f0;font-size:10px;}
+
+/* FOOTER */
+footer{
+  border-top:1px solid var(--rim);
+  padding:12px 28px;
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:7px;letter-spacing:2px;color:#a0c4d8;
+  position:relative;z-index:10;
+}
+footer::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,var(--neon) 50%,transparent);
+  opacity:.12;
+}
+
+/* ANIMATIONS */
+@keyframes fadeSlide{
+  from{opacity:0;transform:translateY(18px);}
+  to{opacity:1;transform:translateY(0);}
+}
+.kpi:nth-child(1){animation-delay:.05s}
+.kpi:nth-child(2){animation-delay:.10s}
+.kpi:nth-child(3){animation-delay:.15s}
+.kpi:nth-child(4){animation-delay:.20s}
+.kpi:nth-child(5){animation-delay:.25s}
+.model-card:nth-child(1){animation-delay:.3s}
+.model-card:nth-child(2){animation-delay:.35s}
+
+/* LIVE TICKER */
+.ticker-bar{
+  background:rgba(255,48,96,.06);border:1px solid rgba(255,48,96,.15);
+  padding:6px 18px;margin-bottom:10px;
+  display:flex;align-items:center;gap:14px;overflow:hidden;
+}
+.ticker-label{font-size:7px;letter-spacing:3px;color:var(--fire);flex-shrink:0;white-space:nowrap;}
+.ticker-track{flex:1;overflow:hidden;position:relative;}
+.ticker-inner{
+  display:inline-block;white-space:nowrap;
+  font-size:8px;letter-spacing:2px;color:#a0c4d8;
+  animation:ticker 30s linear infinite;
+}
+@keyframes ticker{from{transform:translateX(100%);}to{transform:translateX(-100%);}}
+
+/* HEATMAP GRID */
+.heatmap-grid{
+  display:grid;
+  grid-template-columns:repeat(24,1fr);
+  gap:3px;margin-top:8px;
+}
+.heat-cell{
+  height:32px;border-radius:2px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:6px;color:rgba(0,0,0,.7);
+  cursor:default;transition:transform .15s;
+  position:relative;
+}
+.heat-cell:hover{transform:scaleY(1.15);z-index:2;}
+.heat-label{
+  display:grid;grid-template-columns:repeat(24,1fr);gap:3px;
+  margin-top:3px;
+}
+.heat-lbl{font-size:6px;color:#a0c4d8;text-align:center;}
+
+/* MINI SPARKLINE */
+.sparkline-canvas{position:absolute;bottom:0;left:0;right:0;height:28px;}
+</style>
+</head>
+<body>
+
+<!-- CURSOR -->
+<div class="cursor" id="cursor">
+  <div class="cursor-dot" id="cdot"></div>
+  <div class="cursor-ring" id="cring"></div>
+</div>
+
+<!-- BG -->
+<canvas id="bg-canvas"></canvas>
+<div class="hex-grid"></div>
+<div class="noise"></div>
+<div class="vgn"></div>
+<div class="scan"></div>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="ld-hex-wrap">
+    <svg viewBox="0 0 130 130" style="position:absolute;inset:0">
+      <polygon id="ldh1" points="65,4 122,34 122,96 65,126 8,96 8,34" fill="none" stroke="rgba(14,200,255,.2)" stroke-width="1"/>
+      <polygon id="ldh2" points="65,18 108,42 108,88 65,112 22,88 22,42" fill="none" stroke="rgba(255,48,96,.2)" stroke-width="1"/>
+    </svg>
+    <div class="ld-core"></div>
+    <div class="ld-pct" id="ld-pct">0%</div>
+  </div>
+  <div class="ld-label">Initializing Threat Operations Center</div>
+  <div class="ld-bar-wrap"><div class="ld-bar-fill" id="ld-bar"></div></div>
+  <div class="ld-steps">
+    <div class="ld-step active" id="ls0"><div class="ld-step-dot"></div>Loading security log dataset</div>
+    <div class="ld-step" id="ls1"><div class="ld-step-dot"></div>Initializing ML models</div>
+    <div class="ld-step" id="ls2"><div class="ld-step-dot"></div>Analyzing threat patterns</div>
+    <div class="ld-step" id="ls3"><div class="ld-step-dot"></div>Generating risk scores</div>
+    <div class="ld-step" id="ls4"><div class="ld-step-dot"></div>Rendering dashboard</div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+
+  <!-- STATUS BAR -->
+  <div class="statusbar">
+    <div class="sb-left">
+      <div class="sb-alert"><div class="sb-dot"></div>CRITICAL ALERTS ACTIVE</div>
+      <div class="sb-sep">|</div>
+      <span>PROZONE SECURITY OPERATIONS</span>
+      <div class="sb-sep">|</div>
+      <span>ROUND 3 — CYBERSECURITY CHALLENGE</span>
+    </div>
+    <div class="sb-right">
+      <span>ML ENGINE: ACTIVE</span>
+      <div class="sb-sep">|</div>
+      <div class="sb-live"><div class="sb-live-dot"></div>LIVE MONITORING</div>
+      <div class="sb-sep">|</div>
+      <span id="sb-clock"></span>
+    </div>
+  </div>
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <div class="logo-mark"></div>
+      <div class="logo-text">
+        <div class="logo-name">PROZONE · SIEM</div>
+        <div class="logo-tagline">Security Information & Event Management · Threat Operations Center</div>
+      </div>
+    </div>
+    <nav class="nav">
+      <button class="nav-item active" onclick="showTab('overview')">Overview</button>
+      <button class="nav-item" onclick="showTab('threats')">Threats</button>
+      <button class="nav-item" onclick="showTab('analytics')">Analytics</button>
+      <button class="nav-item" onclick="showTab('network')">Network</button>
+      <button class="nav-item" onclick="showTab('reports')">Reports</button>
+    </nav>
+    <div class="hdr-right">
+      <div class="threat-chip">⚠ THREAT LEVEL: HIGH</div>
+      <div class="model-chip">IF + LR · DUAL ML</div>
+    </div>
+  </header>
+
+  <div class="page">
+
+    <!-- TICKER -->
+    <div class="ticker-bar">
+      <div class="ticker-label">⬡ LIVE FEED</div>
+      <div class="ticker-track">
+        <div class="ticker-inner" id="ticker">Loading threat intelligence...</div>
+      </div>
+    </div>
+
+    <!-- KPIs -->
+    <div class="section-label">Key Performance Indicators</div>
+    <div class="kpi-row">
+      <div class="kpi" style="--kc:var(--neon)">
+        <div class="kpi-top">
+          <div class="kpi-label">Total Events Analyzed</div>
+          <div class="kpi-val" id="k0">—</div>
+        </div>
+        <div class="kpi-bot">
+          <div class="kpi-sub">Security log entries processed</div>
+          <div class="kpi-icon">⬡</div>
+        </div>
+      </div>
+      <div class="kpi" style="--kc:var(--fire)">
+        <div class="kpi-top">
+          <div class="kpi-label">Anomalies Detected</div>
+          <div class="kpi-val" id="k1">—</div>
+        </div>
+        <div class="kpi-bot">
+          <div class="kpi-sub">Flagged by dual ML models</div>
+          <div class="kpi-icon">⚠</div>
+        </div>
+      </div>
+      <div class="kpi" style="--kc:var(--fire)">
+        <div class="kpi-top">
+          <div class="kpi-label">Critical Threats</div>
+          <div class="kpi-val" id="k2">—</div>
+        </div>
+        <div class="kpi-bot">
+          <div class="kpi-sub">Require immediate response</div>
+          <div class="kpi-icon">☠</div>
+        </div>
+      </div>
+      <div class="kpi" style="--kc:var(--amber)">
+        <div class="kpi-top">
+          <div class="kpi-label">Suspicious IPs</div>
+          <div class="kpi-val" id="k3">—</div>
+        </div>
+        <div class="kpi-bot">
+          <div class="kpi-sub">Known malicious sources</div>
+          <div class="kpi-icon">⊕</div>
+        </div>
+      </div>
+      <div class="kpi" style="--kc:var(--jade)">
+        <div class="kpi-top">
+          <div class="kpi-label">Avg Model Accuracy</div>
+          <div class="kpi-val" id="k4">—</div>
+        </div>
+        <div class="kpi-bot">
+          <div class="kpi-sub">Isolation Forest + Log. Reg.</div>
+          <div class="kpi-icon">◎</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODEL CARDS -->
+    <div class="section-label">Machine Learning Models</div>
+    <div class="model-row">
+      <div class="model-card">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 80 80">
+            <circle class="ring-bg" cx="40" cy="40" r="32"/>
+            <circle class="ring-fg iso" cx="40" cy="40" r="32"
+              id="iso-ring" stroke-dasharray="201.06" stroke-dashoffset="201.06"/>
+          </svg>
+          <div class="ring-label">
+            <div class="ring-pct iso" id="iso-pct">—</div>
+            <div class="ring-type">ACCURACY</div>
+          </div>
+        </div>
+        <div class="model-info">
+          <div class="model-name">Isolation Forest</div>
+          <div class="model-algo">Unsupervised Anomaly Detection</div>
+          <div class="model-desc">Randomly partitions the feature space to isolate anomalies. Events requiring fewer partitions are flagged as outliers — ideal for detecting unknown attack patterns without labels.</div>
+          <div class="model-tags">
+            <span class="tag iso">Unsupervised</span>
+            <span class="tag iso">Anomaly Detection</span>
+            <span class="tag n">n_estimators=200</span>
+            <span class="tag n">contamination=0.15</span>
+          </div>
+        </div>
+      </div>
+      <div class="model-card">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 80 80">
+            <circle class="ring-bg" cx="40" cy="40" r="32"/>
+            <circle class="ring-fg lr" cx="40" cy="40" r="32"
+              id="lr-ring" stroke-dasharray="201.06" stroke-dashoffset="201.06"/>
+          </svg>
+          <div class="ring-label">
+            <div class="ring-pct lr" id="lr-pct">—</div>
+            <div class="ring-type">ACCURACY</div>
+          </div>
+        </div>
+        <div class="model-info">
+          <div class="model-name">Logistic Regression</div>
+          <div class="model-algo">Supervised Binary Classification</div>
+          <div class="model-desc">Learns decision boundary from labeled log data using maximum likelihood. Outputs calibrated probability scores for each event, enabling confident separation of malicious vs. benign activity.</div>
+          <div class="model-tags">
+            <span class="tag lr">Supervised</span>
+            <span class="tag lr">Binary Classification</span>
+            <span class="tag n">max_iter=1000</span>
+            <span class="tag n">80/20 split</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW 1 -->
+    <div class="section-label">Threat Intelligence Overview</div>
+    <div class="g3">
+      <div class="panel">
+        <div class="cm tl"></div><div class="cm tr"></div><div class="cm bl"></div><div class="cm br"></div>
+        <div class="panel-title"><div class="ptick"></div>24-Hour Activity Heatmap</div>
+        <div id="heatmap-container"></div>
+      </div>
+      <div class="panel">
+        <div class="cm tl"></div><div class="cm tr"></div><div class="cm bl"></div><div class="cm br"></div>
+        <div class="panel-title"><div class="ptick" style="background:var(--fire);box-shadow:0 0 6px var(--fire)"></div>Attack Vector Analysis</div>
+        <div class="ch"><canvas id="eventC"></canvas></div>
+      </div>
+      <div class="panel span2">
+        <div class="cm tl"></div><div class="cm tr"></div><div class="cm bl"></div><div class="cm br"></div>
+        <div class="panel-title"><div class="ptick" style="background:var(--violet);box-shadow:0 0 6px var(--violet)"></div>Multi-Dimension Radar</div>
+        <div class="ch xl"><canvas id="radarC"></canvas></div>
+        <div class="panel-title" style="margin-top:12px"><div class="ptick" style="background:var(--amber);box-shadow:0 0 6px var(--amber)"></div>Risk Distribution</div>
+        <div style="height:130px;position:relative"><canvas id="riskC"></canvas></div>
+      </div>
+    </div>
+
+    <!-- CHARTS ROW 2 -->
+    <div class="g2">
+      <div class="panel">
+        <div class="cm tl"></div><div class="cm tr"></div><div class="cm bl"></div><div class="cm br"></div>
+        <div class="panel-title"><div class="ptick" style="background:var(--amber);box-shadow:0 0 6px var(--amber)"></div>Severity Distribution</div>
+        <div class="ch"><canvas id="sevC"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="cm tl"></div><div class="cm tr"></div><div class="cm bl"></div><div class="cm br"></div>
+        <div class="panel-title"><div class="ptick" style="background:var(--jade);box-shadow:0 0 6px var(--jade)"></div>Event Type Frequency</div>
+        <div class="ch"><canvas id="deptC"></canvas></div>
+      </div>
+    </div>
+
+    <!-- SUSPICIOUS IPs -->
+    <div class="section-label">Suspicious IP Intelligence</div>
+    <div class="ip-section">
+      <div class="panel-title" style="margin-bottom:0"><div class="ptick" style="background:var(--fire);box-shadow:0 0 6px var(--fire)"></div>Top Malicious Source IPs — Reputation Analysis</div>
+      <div class="ip-cards" id="ip-cards"></div>
+    </div>
+
+    <!-- THREAT FEED -->
+    <div class="section-label">Active Threat Feed</div>
+    <div class="threat-section">
+      <div class="threat-header">
+        <div class="threat-title"><div class="ptick" style="background:var(--fire);box-shadow:0 0 6px var(--fire)"></div>Real-Time Threat Intelligence — Ranked by Risk Score</div>
+        <div class="threat-count" id="tcount">— THREATS</div>
+      </div>
+      <div class="tscroll">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>Timestamp</th><th>Event Type</th><th>Severity</th>
+              <th>Source IP</th><th>User</th><th>Department</th><th>Risk Level</th><th>Score</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- /page overview tab -->
+
+  <!-- THREATS TAB -->
+  <div id="tab-threats" class="page tab-page" style="display:none">
+    <div class="section-label">All Detected Threats — Full Feed</div>
+    <div class="threat-section">
+      <div class="threat-header">
+        <div class="threat-title"><div class="ptick" style="background:var(--fire);box-shadow:0 0 6px var(--fire)"></div>Complete Threat Log — All Risk Levels</div>
+        <div class="threat-count" id="tcount2">— THREATS</div>
+      </div>
+      <div class="tscroll" style="max-height:600px">
+        <table>
+          <thead><tr><th>#</th><th>Timestamp</th><th>Event Type</th><th>Severity</th><th>Source IP</th><th>User</th><th>Department</th><th>Risk</th><th>Score</th></tr></thead>
+          <tbody id="tbody2"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ANALYTICS TAB -->
+  <div id="tab-analytics" class="page tab-page" style="display:none">
+    <div class="section-label">Deep Analytics — Event & Severity Breakdown</div>
+    <div class="g2" style="margin-bottom:10px">
+      <div class="panel">
+        <div class="cm tl"></div><div class="cm tr"></div><div class="cm bl"></div><div class="cm br"></div>
+        <div class="panel-title"><div class="ptick"></div>Event Type Distribution</div>
+        <div class="ch" style="height:280px"><canvas id="eventC2"></canvas></div>
+      </div>
+      <div class="panel">
+        <div class="cm tl"></div><div class="cm tr"></div><div class="cm bl"></div><div class="cm br"></div>
+        <div class="panel-title"><div class="ptick" style="background:var(--amber);box-shadow:0 0 6px var(--amber)"></div>Severity Count</div>
+        <div class="ch" style="height:280px"><canvas id="sevC2"></canvas></div>
+      </div>
+    </div>
+    <div class="panel" style="margin-bottom:10px">
+      <div class="cm tl"></div><div class="cm tr"></div><div class="cm bl"></div><div class="cm br"></div>
+      <div class="panel-title"><div class="ptick" style="background:var(--jade);box-shadow:0 0 6px var(--jade)"></div>Hourly Event Volume — Full 24h Heatmap</div>
+      <div id="heatmap2"></div>
+    </div>
+    <div class="model-row">
+      <div class="model-card">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 80 80"><circle class="ring-bg" cx="40" cy="40" r="32"/><circle class="ring-fg iso" cx="40" cy="40" r="32" id="iso-ring2" stroke-dasharray="201.06" stroke-dashoffset="201.06"/></svg>
+          <div class="ring-label"><div class="ring-pct iso" id="iso-pct2">—</div><div class="ring-type">ACCURACY</div></div>
+        </div>
+        <div class="model-info">
+          <div class="model-name">Isolation Forest</div>
+          <div class="model-algo">Unsupervised · Anomaly Detection</div>
+          <div class="model-desc">Detects anomalies by isolating outliers in high-dimensional feature space. Shorter isolation path = more anomalous.</div>
+          <div class="model-tags"><span class="tag iso">Unsupervised</span><span class="tag iso">n_estimators=200</span><span class="tag n">contamination=0.15</span></div>
+        </div>
+      </div>
+      <div class="model-card">
+        <div class="ring-wrap">
+          <svg viewBox="0 0 80 80"><circle class="ring-bg" cx="40" cy="40" r="32"/><circle class="ring-fg lr" cx="40" cy="40" r="32" id="lr-ring2" stroke-dasharray="201.06" stroke-dashoffset="201.06"/></svg>
+          <div class="ring-label"><div class="ring-pct lr" id="lr-pct2">—</div><div class="ring-type">ACCURACY</div></div>
+        </div>
+        <div class="model-info">
+          <div class="model-name">Logistic Regression</div>
+          <div class="model-algo">Supervised · Binary Classification</div>
+          <div class="model-desc">Learns decision boundary from labeled logs. Outputs probability score per event. 80/20 train-test split.</div>
+          <div class="model-tags"><span class="tag lr">Supervised</span><span class="tag lr">max_iter=1000</span><span class="tag n">80/20 split</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NETWORK TAB -->
+  <div id="tab-network" class="page tab-page" style="display:none">
+    <div class="section-label">Network Intelligence — Suspicious IP Analysis</div>
+    <div class="ip-section" style="margin-bottom:10px">
+      <div class="panel-title" style="margin-bottom:0"><div class="ptick" style="background:var(--fire);box-shadow:0 0 6px var(--fire)"></div>All Malicious Source IPs — Threat Intelligence</div>
+      <div class="ip-cards" id="ip-cards2" style="grid-template-columns:repeat(5,1fr)"></div>
+    </div>
+    <div class="panel">
+      <div class="cm tl"></div><div class="cm tr"></div><div class="cm bl"></div><div class="cm br"></div>
+      <div class="panel-title"><div class="ptick" style="background:var(--amber);box-shadow:0 0 6px var(--amber)"></div>IP Event Volume Comparison</div>
+      <div class="ch" style="height:280px"><canvas id="ipBarC"></canvas></div>
+    </div>
+  </div>
+
+  <!-- REPORTS TAB -->
+  <div id="tab-reports" class="page tab-page" style="display:none">
+    <div class="section-label">Security Report Summary</div>
+    <div class="g2" style="margin-bottom:10px">
+      <div class="panel">
+        <div class="cm tl"></div><div class="cm tr"></div><div class="cm bl"></div><div class="cm br"></div>
+        <div class="panel-title"><div class="ptick"></div>Executive Summary</div>
+        <div id="report-summary" style="font-size:13px;line-height:1.9;color:var(--txt)"></div>
+      </div>
+      <div class="panel">
+        <div class="cm tl"></div><div class="cm tr"></div><div class="cm bl"></div><div class="cm br"></div>
+        <div class="panel-title"><div class="ptick" style="background:var(--fire);box-shadow:0 0 6px var(--fire)"></div>Risk Level Breakdown</div>
+        <div class="ch" style="height:260px"><canvas id="riskC2"></canvas></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="cm tl"></div><div class="cm tr"></div><div class="cm bl"></div><div class="cm br"></div>
+      <div class="panel-title"><div class="ptick" style="background:var(--jade);box-shadow:0 0 6px var(--jade)"></div>Key Findings</div>
+      <div id="report-findings" style="font-size:13px;line-height:2;color:var(--txt)"></div>
+    </div>
+  </div>
+
+  <footer>
+    <span>PROZONE SIEM v3.0 · ROUND 3 · CYBERSECURITY CHALLENGE</span>
+    <span>POWERED BY ISOLATION FOREST + LOGISTIC REGRESSION · SCIKIT-LEARN</span>
+    <span id="f-clock"></span>
+  </footer>
+
+</div><!-- /app -->
+
+<script>
+// ── CURSOR ──
+const cdot=document.getElementById('cdot');
+const cring=document.getElementById('cring');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;cdot.style.left=mx+'px';cdot.style.top=my+'px';});
+(function animCursor(){rx+=(mx-rx)*.15;ry+=(my-ry)*.15;cring.style.left=rx+'px';cring.style.top=ry+'px';requestAnimationFrame(animCursor);})();
+document.addEventListener('mousedown',()=>{cdot.style.transform='translate(-50%,-50%) scale(1.8)';cring.style.transform='translate(-50%,-50%) scale(.6)';});
+document.addEventListener('mouseup',()=>{cdot.style.transform='translate(-50%,-50%) scale(1)';cring.style.transform='translate(-50%,-50%) scale(1)';});
+
+// ── BG CANVAS ──
+const bgc=document.getElementById('bg-canvas');
+const bgx=bgc.getContext('2d');
+bgc.width=window.innerWidth;bgc.height=window.innerHeight;
+window.addEventListener('resize',()=>{bgc.width=window.innerWidth;bgc.height=window.innerHeight;});
+const orbs=[
+  {x:window.innerWidth*.2,y:window.innerHeight*.3,r:300,c:'rgba(14,200,255,.04)'},
+  {x:window.innerWidth*.8,y:window.innerHeight*.6,r:250,c:'rgba(255,48,96,.04)'},
+  {x:window.innerWidth*.5,y:window.innerHeight*.8,r:200,c:'rgba(0,245,160,.03)'},
+];
+let ot=0;
+(function animBg(){
+  ot+=.004;bgx.clearRect(0,0,bgc.width,bgc.height);
+  orbs.forEach((o,i)=>{
+    const ox=o.x+Math.sin(ot+i*2)*40;
+    const oy=o.y+Math.cos(ot+i*1.5)*30;
+    const g=bgx.createRadialGradient(ox,oy,0,ox,oy,o.r);
+    g.addColorStop(0,o.c);g.addColorStop(1,'transparent');
+    bgx.beginPath();bgx.arc(ox,oy,o.r,0,Math.PI*2);
+    bgx.fillStyle=g;bgx.fill();
+  });
+  requestAnimationFrame(animBg);
+})();
+
+// ── CLOCK ──
+function tick(){
+  const n=new Date();
+  const s=n.toLocaleTimeString('en-US',{hour12:false});
+  document.getElementById('sb-clock').textContent=s;
+  document.getElementById('f-clock').textContent=n.toUTCString().slice(0,25);
+}
+setInterval(tick,1000);tick();
+
+// ── TABS ──
+function showTab(name){
+  document.querySelectorAll('.tab-page').forEach(p=>p.style.display='none');
+  document.getElementById('page-overview').style.display='block';
+  if(name!=='overview'){
+    document.getElementById('page-overview').style.display='none';
+    document.getElementById('tab-'+name).style.display='block';
+  }
+  document.querySelectorAll('.nav-item').forEach(b=>b.classList.remove('active'));
+  const idx={'overview':0,'threats':1,'analytics':2,'network':3,'reports':4}[name]||0;
+  document.querySelectorAll('.nav-item')[idx].classList.add('active');
+}
+
+// wrap overview page for tab system
+document.querySelector('.page').id='page-overview';
+
+// ── LOADER ANIMATION ──
+function animateLoader(pct,cb){
+  const steps=[
+    {id:'ls0',at:0},{id:'ls1',at:20},{id:'ls2',at:45},{id:'ls3',at:70},{id:'ls4',at:90}
+  ];
+  let cur=0;
+  const tick=setInterval(()=>{
+    cur=Math.min(cur+1,100);
+    document.getElementById('ld-pct').textContent=cur+'%';
+    document.getElementById('ld-bar').style.width=cur+'%';
+    steps.forEach(s=>{
+      const el=document.getElementById(s.id);
+      if(cur>s.at+15)el.classList.add('done'),el.classList.remove('active');
+      else if(cur>=s.at)el.classList.add('active');
+    });
+    if(cur>=100){clearInterval(tick);setTimeout(cb,400);}
+  },18);
+}
+
+// ── COUNTER ──
+function countUp(el,target,sfx=''){
+  let t0=null;
+  (function s(ts){
+    if(!t0)t0=ts;
+    const p=Math.min((ts-t0)/1600,1);
+    const e=1-Math.pow(1-p,4);
+    el.textContent=Math.round(e*target).toLocaleString()+sfx;
+    if(p<1)requestAnimationFrame(s);
+  })(performance.now());
+}
+
+// ── CHART SETUP ──
+Chart.defaults.color='#c8e0f0';
+Chart.defaults.font.family="'JetBrains Mono',monospace";
+const TT={backgroundColor:'rgba(3,8,15,.95)',borderColor:'rgba(14,200,255,.25)',borderWidth:1,
+  titleFont:{family:"'JetBrains Mono',monospace",size:8},
+  bodyFont:{family:"'JetBrains Mono',monospace",size:10},padding:10};
+
+// ── HEATMAP ──
+function buildHeatmap(hourlyData){
+  const container=document.getElementById('heatmap-container');
+  const max=Math.max(...Object.values(hourlyData),1);
+  let cellsHtml='',labelsHtml='';
+  for(let h=0;h<24;h++){
+    const v=hourlyData[String(h)]||0;
+    const ratio=v/max;
+    const r=Math.round(14+ratio*(255-14));
+    const g=Math.round(200-ratio*(200-48));
+    const b=Math.round(255-ratio*(255-96));
+    const bg=`rgba(${r},${g},${b},${.1+ratio*.75})`;
+    const shadow=ratio>.5?`box-shadow:0 0 8px rgba(${r},${g},${b},.5)`:'';
+    cellsHtml+=`<div class="heat-cell" style="background:${bg};${shadow}" title="${String(h).padStart(2,'0')}:00 — ${v} events">${v>50?v:''}</div>`;
+    labelsHtml+=`<div class="heat-lbl">${String(h).padStart(2,'0')}</div>`;
+  }
+  container.innerHTML=`<div class="heatmap-grid">${cellsHtml}</div><div class="heat-label">${labelsHtml}</div>`;
+}
+
+// ── MAIN INIT ──
+async function init(){
+  const[sr,tr]=await Promise.all([fetch('/api/summary'),fetch('/api/threats')]);
+  const S=await sr.json(),T=await tr.json();
+
+  animateLoader(100,()=>{
+    const loader=document.getElementById('loader');
+    loader.style.opacity='0';
+    setTimeout(()=>{loader.style.display='none';document.getElementById('app').classList.add('vis');},900);
+    renderAll(S,T);
+  });
+}
+
+function renderAll(S,T){
+  // KPIs
+  countUp(document.getElementById('k0'),S.total_events);
+  countUp(document.getElementById('k1'),S.total_anomalies);
+  countUp(document.getElementById('k2'),S.critical_threats);
+  countUp(document.getElementById('k3'),S.suspicious_ips);
+  const avg=((S.iso_accuracy+S.lr_accuracy)/2).toFixed(1);
+  document.getElementById('k4').textContent=avg+'%';
+  document.getElementById('tcount').textContent=T.length+' THREATS';
+
+  // Accuracy rings
+  const C=201.06;
+  document.getElementById('iso-pct').textContent=S.iso_accuracy+'%';
+  document.getElementById('lr-pct').textContent=S.lr_accuracy+'%';
+  setTimeout(()=>{
+    document.getElementById('iso-ring').style.strokeDashoffset=C*(1-S.iso_accuracy/100);
+    document.getElementById('lr-ring').style.strokeDashoffset=C*(1-S.lr_accuracy/100);
+  },500);
+
+  // Ticker
+  const topIPs=Object.keys(S.top_suspicious_ips||{}).slice(0,5);
+  const topEvts=Object.keys(S.event_counts||{}).slice(0,5);
+  document.getElementById('ticker').textContent=
+    topIPs.map(ip=>`⚠ SUSPICIOUS IP: ${ip} (${S.top_suspicious_ips[ip]} events)`).join('   ·   ')+'   ·   '+
+    topEvts.map(e=>`${e}: ${S.event_counts[e]} events`).join('   ·   ')+
+    `   ·   CRITICAL THREATS: ${S.critical_threats}   ·   TOTAL ANALYZED: ${S.total_events}`;
+
+  // Heatmap
+  buildHeatmap(S.hourly_events||{});
+
+  // Event chart
+  const ev=S.event_counts||{};
+  const ek=Object.keys(ev).slice(0,9);
+  const evv=ek.map(k=>ev[k]);
+  const palette=['rgba(255,48,96,.7)','rgba(255,122,26,.7)','rgba(255,168,32,.7)',
+    'rgba(14,200,255,.7)','rgba(0,245,160,.7)','rgba(155,93,229,.7)',
+    'rgba(255,48,96,.5)','rgba(14,200,255,.5)','rgba(0,245,160,.5)'];
+  const bpal=['#ff3060','#ff7a1a','#ffa820','#0ec8ff','#00f5a0','#9b5de5','#ff3060','#0ec8ff','#00f5a0'];
+  new Chart(document.getElementById('eventC'),{type:'bar',
+    data:{labels:ek,datasets:[{data:evv,backgroundColor:palette,borderColor:bpal,borderWidth:1,borderRadius:3}]},
+    options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',
+      plugins:{legend:{display:false},tooltip:TT},
+      scales:{x:{grid:{color:'rgba(14,200,255,.04)'},ticks:{font:{size:8}}},
+        y:{grid:{display:false},ticks:{font:{size:8},color:'#c8e0f0'}}}}});
+
+  // Radar
+  const rc=S.risk_counts||{};const sc=S.severity_counts||{};
+  new Chart(document.getElementById('radarC'),{type:'radar',
+    data:{labels:['Critical Risk','High Risk','Medium Risk','Low Risk','Anomalies','Susp. IPs'],
+      datasets:[
+        {label:'Risk Profile',data:[rc.Critical||0,rc.High||0,rc.Medium||0,rc.Low||0,S.total_anomalies,S.suspicious_ips],
+          backgroundColor:'rgba(14,200,255,.06)',borderColor:'rgba(14,200,255,.6)',
+          pointBackgroundColor:'#0ec8ff',pointBorderColor:'transparent',pointRadius:5,borderWidth:2},
+        {label:'Severity Profile',data:[sc.Critical||0,sc.High||0,sc.Medium||0,sc.Low||0,S.total_anomalies*.7,S.suspicious_ips*1.3],
+          backgroundColor:'rgba(255,48,96,.04)',borderColor:'rgba(255,48,96,.4)',
+          pointBackgroundColor:'#ff3060',pointBorderColor:'transparent',pointRadius:4,borderWidth:1.5}
+      ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{position:'bottom',labels:{font:{size:8},padding:10,color:'#c8e0f0'}},tooltip:TT},
+      scales:{r:{grid:{color:'rgba(14,200,255,.07)'},angleLines:{color:'rgba(14,200,255,.07)'},
+        ticks:{display:false},pointLabels:{font:{size:8,family:"'JetBrains Mono',monospace"},color:'#c8e0f0'}}}}});
+
+  // Risk donut
+  new Chart(document.getElementById('riskC'),{type:'doughnut',
+    data:{labels:['Critical','High','Medium','Low'],
+      datasets:[{data:[rc.Critical||0,rc.High||0,rc.Medium||0,rc.Low||0],
+        backgroundColor:['rgba(255,48,96,.8)','rgba(255,122,26,.8)','rgba(255,168,32,.8)','rgba(0,245,160,.8)'],
+        borderColor:['#ff3060','#ff7a1a','#ffa820','#00f5a0'],borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'62%',
+      plugins:{legend:{position:'right',labels:{font:{size:8},padding:8,color:'#c8e0f0'}},tooltip:TT}}});
+
+  // Severity bars
+  new Chart(document.getElementById('sevC'),{type:'bar',
+    data:{labels:['Critical','High','Medium','Low'],
+      datasets:[{data:['Critical','High','Medium','Low'].map(k=>sc[k]||0),
+        backgroundColor:['rgba(255,48,96,.7)','rgba(255,122,26,.7)','rgba(255,168,32,.7)','rgba(0,245,160,.7)'],
+        borderColor:['#ff3060','#ff7a1a','#ffa820','#00f5a0'],
+        borderWidth:2,borderRadius:4}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:TT},
+      scales:{x:{grid:{display:false},ticks:{font:{family:"'JetBrains Mono',monospace",size:8}}},
+        y:{grid:{color:'rgba(14,200,255,.04)'},ticks:{font:{size:8}}}}}});
+
+  // Dept/protocol chart
+  const dept=S.event_counts||{};const dk=Object.keys(dept).slice(0,6);
+  new Chart(document.getElementById('deptC'),{type:'doughnut',
+    data:{labels:dk,
+      datasets:[{data:dk.map(k=>dept[k]),
+        backgroundColor:dk.map((_,i)=>['rgba(14,200,255,.75)','rgba(255,48,96,.75)','rgba(0,245,160,.75)','rgba(255,168,32,.75)','rgba(155,93,229,.75)','rgba(255,122,26,.75)'][i]),
+        borderColor:['#0ec8ff','#ff3060','#00f5a0','#ffa820','#9b5de5','#ff7a1a'],borderWidth:2}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'55%',
+      plugins:{legend:{position:'right',labels:{font:{size:8},padding:8,color:'#c8e0f0'}},tooltip:TT}}});
+
+  // IP Cards
+  const geos=['Russia','China','North Korea','Iran','USA','Germany','Brazil','Netherlands'];
+  const maxIpCt=Math.max(...Object.values(S.top_suspicious_ips||{1:1}));
+  const ipc=document.getElementById('ip-cards');
+  Object.entries(S.top_suspicious_ips||{}).slice(0,8).forEach(([ip,ct],i)=>{
+    const pct=Math.round(ct/maxIpCt*100);
+    const d=document.createElement('div');d.className='ip-card';
+    d.innerHTML=`
+      <div class="ip-flag">${geos[i]||'UNKNOWN'} · MALICIOUS</div>
+      <div class="ip-addr">${ip}</div>
+      <div class="ip-events">${ct}</div>
+      <div class="ip-sub">EVENTS LOGGED</div>
+      <div class="ip-bar"><div class="ip-bar-fill" style="width:${pct}%"></div></div>
+    `;
+    ipc.appendChild(d);
+  });
+
+  // Table
+  const tb=document.getElementById('tbody');
+  T.forEach((t,i)=>{
+    const sc2=parseFloat(t.risk_score||0);
+    const bw=Math.round(Math.min(sc2*.9,85));
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td class="t-idx">${String(i+1).padStart(2,'0')}</td>
+      <td class="t-ts">${t.timestamp}</td>
+      <td>${t.event_type}</td>
+      <td><span class="badge ${t.severity}">${t.severity}</span></td>
+      <td class="t-ip">${t.source_ip}</td>
+      <td class="t-user">${t.username}</td>
+      <td class="t-dept">${t.department}</td>
+      <td><span class="badge ${t.risk_level}">${t.risk_level}</span></td>
+      <td>
+        <div class="score-cell">
+          <div class="score-bar ${t.risk_level}" style="width:${bw}px"></div>
+          <span class="score-num">${sc2.toFixed(1)}</span>
+        </div>
+      </td>
+    `;
+    tb.appendChild(tr);
+  });
+  // ── EXTRA TABS ──
+
+  // THREATS TAB — full table
+  document.getElementById('tcount2').textContent=T.length+' THREATS';
+  const tb2=document.getElementById('tbody2');
+  T.forEach((t,i)=>{
+    const sc2=parseFloat(t.risk_score||0),bw=Math.round(Math.min(sc2*.9,85));
+    const tr2=document.createElement('tr');
+    tr2.innerHTML=`<td class="t-idx">${String(i+1).padStart(2,'0')}</td><td class="t-ts">${t.timestamp}</td><td>${t.event_type}</td><td><span class="badge ${t.severity}">${t.severity}</span></td><td class="t-ip">${t.source_ip}</td><td class="t-user">${t.username}</td><td class="t-dept">${t.department}</td><td><span class="badge ${t.risk_level}">${t.risk_level}</span></td><td><div class="score-cell"><div class="score-bar ${t.risk_level}" style="width:${bw}px"></div><span class="score-num">${sc2.toFixed(1)}</span></div></td>`;
+    tb2.appendChild(tr2);
+  });
+
+  // ANALYTICS TAB
+  const evv2=ek.map(k=>ev[k]);
+  new Chart(document.getElementById('eventC2'),{type:'bar',data:{labels:ek,datasets:[{data:evv2,backgroundColor:palette,borderColor:bpal,borderWidth:1,borderRadius:3}]},options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',plugins:{legend:{display:false},tooltip:TT},scales:{x:{grid:{color:'rgba(14,200,255,.04)'},ticks:{font:{size:10},color:'#c8e0f0'}},y:{grid:{display:false},ticks:{font:{size:10},color:'#c8e0f0'}}}}});
+  new Chart(document.getElementById('sevC2'),{type:'bar',data:{labels:['Critical','High','Medium','Low'],datasets:[{data:['Critical','High','Medium','Low'].map(k=>sc[k]||0),backgroundColor:['rgba(255,48,96,.7)','rgba(255,122,26,.7)','rgba(255,168,32,.7)','rgba(0,245,160,.7)'],borderColor:['#ff3060','#ff7a1a','#ffa820','#00f5a0'],borderWidth:2,borderRadius:4}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:TT},scales:{x:{grid:{display:false},ticks:{font:{size:11},color:'#c8e0f0'}},y:{grid:{color:'rgba(14,200,255,.04)'},ticks:{font:{size:10},color:'#c8e0f0'}}}}});
+
+  // Analytics heatmap
+  const hm2=document.getElementById('heatmap2');
+  const max2=Math.max(...Object.values(S.hourly_events||{}),1);
+  let ch2='',cl2='';
+  for(let h=0;h<24;h++){const v=(S.hourly_events||{})[String(h)]||0;const ratio=v/max2;const r=Math.round(14+ratio*(255-14));const g=Math.round(200-ratio*(200-48));const b2=Math.round(255-ratio*(255-96));ch2+=`<div class="heat-cell" style="background:rgba(${r},${g},${b2},${.1+ratio*.75});height:40px" title="${String(h).padStart(2,'0')}:00 — ${v} events">${v}</div>`;cl2+=`<div class="heat-lbl" style="font-size:8px">${String(h).padStart(2,'0')}</div>`;}
+  hm2.innerHTML=`<div class="heatmap-grid">${ch2}</div><div class="heat-label">${cl2}</div>`;
+
+  // Analytics model rings
+  document.getElementById('iso-pct2').textContent=S.iso_accuracy+'%';
+  document.getElementById('lr-pct2').textContent=S.lr_accuracy+'%';
+  setTimeout(()=>{document.getElementById('iso-ring2').style.strokeDashoffset=C*(1-S.iso_accuracy/100);document.getElementById('lr-ring2').style.strokeDashoffset=C*(1-S.lr_accuracy/100);},600);
+
+  // NETWORK TAB
+  const geos2=['Russia','China','North Korea','Iran','USA','Germany','Brazil','Netherlands','Ukraine','France'];
+  const ipc2=document.getElementById('ip-cards2');
+  Object.entries(S.top_suspicious_ips||{}).forEach(([ip,ct],i)=>{
+    const pct2=Math.round(ct/maxIpCt*100);
+    const d=document.createElement('div');d.className='ip-card';
+    d.innerHTML=`<div class="ip-flag">${geos2[i]||'UNKNOWN'} · MALICIOUS</div><div class="ip-addr">${ip}</div><div class="ip-events">${ct}</div><div class="ip-sub">EVENTS LOGGED</div><div class="ip-bar"><div class="ip-bar-fill" style="width:${pct2}%"></div></div>`;
+    ipc2.appendChild(d);
+  });
+  const ipLabels=Object.keys(S.top_suspicious_ips||{});
+  const ipVals=Object.values(S.top_suspicious_ips||{});
+  new Chart(document.getElementById('ipBarC'),{type:'bar',data:{labels:ipLabels,datasets:[{label:'Events',data:ipVals,backgroundColor:'rgba(255,48,96,.6)',borderColor:'#ff3060',borderWidth:1,borderRadius:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:TT},scales:{x:{grid:{display:false},ticks:{font:{size:9},color:'#c8e0f0'}},y:{grid:{color:'rgba(14,200,255,.04)'},ticks:{font:{size:9},color:'#c8e0f0'}}}}});
+
+  // REPORTS TAB
+  document.getElementById('report-summary').innerHTML=`
+    <p>📊 <strong style="color:var(--hi)">Total Events Analyzed:</strong> ${S.total_events.toLocaleString()}</p>
+    <p>⚠️ <strong style="color:var(--fire)">Anomalies Detected:</strong> ${S.total_anomalies.toLocaleString()} (${((S.total_anomalies/S.total_events)*100).toFixed(1)}% of total)</p>
+    <p>🔴 <strong style="color:var(--fire)">Critical Threats:</strong> ${S.critical_threats.toLocaleString()}</p>
+    <p>🌐 <strong style="color:var(--amber)">Suspicious IPs:</strong> ${S.suspicious_ips.toLocaleString()} known malicious sources</p>
+    <p>🤖 <strong style="color:var(--neon)">Isolation Forest Accuracy:</strong> ${S.iso_accuracy}%</p>
+    <p>🤖 <strong style="color:var(--jade)">Logistic Regression Accuracy:</strong> ${S.lr_accuracy}%</p>
+    <p>📅 <strong style="color:var(--hi)">Report Generated:</strong> ${new Date().toLocaleString()}</p>
+  `;
+  document.getElementById('report-findings').innerHTML=`
+    <p>🔴 <strong style="color:#ffffff">Top Attack Type:</strong> <span style="color:#ff3060;font-weight:700">${Object.keys(S.event_counts||{})[0]||'N/A'} — most frequent event in dataset</span></p>
+    <p>🌐 <strong style="color:#ffffff">Top Malicious IP:</strong> <span style="color:#ff3060;font-weight:700">${Object.keys(S.top_suspicious_ips||{})[0]||'N/A'} — highest event count</span></p>
+    <p>⏰ <strong style="color:#ffffff">Peak Attack Window:</strong> <span style="color:#ffa820;font-weight:700">12AM – 4AM (odd hours show highest anomaly concentration)</span></p>
+    <p>🏢 <strong style="color:#ffffff">Highest Risk Departments:</strong> <span style="color:#ffa820;font-weight:700">Finance and HR — primary targets for data exfiltration</span></p>
+    <p>🛡️ <strong style="color:#ffffff">Recommendation:</strong> <span style="color:#00f5a0;font-weight:700">Implement IP blocklist for flagged addresses and enforce MFA for all login events</span></p>
+    <p>📈 <strong style="color:#ffffff">Model Verdict:</strong> <span style="color:#00f5a0;font-weight:700">Dual ML pipeline successfully identified ${S.total_anomalies.toLocaleString()} threats with combined ${((S.iso_accuracy+S.lr_accuracy)/2).toFixed(1)}% average accuracy</span></p>
+  `;
+  new Chart(document.getElementById('riskC2'),{type:'doughnut',data:{labels:['Critical','High','Medium','Low'],datasets:[{data:[rc.Critical||0,rc.High||0,rc.Medium||0,rc.Low||0],backgroundColor:['rgba(255,48,96,.8)','rgba(255,122,26,.8)','rgba(255,168,32,.8)','rgba(0,245,160,.8)'],borderColor:['#ff3060','#ff7a1a','#ffa820','#00f5a0'],borderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{position:'right',labels:{font:{size:11},padding:12,color:'#c8e0f0'}},tooltip:TT}}});
+}
+
+init().catch(()=>{
+  document.querySelector('.ld-label').textContent='ERROR — Run model.py first!';
+  document.querySelector('.ld-label').style.color='var(--fire)';
+});
+</script>
+</body>
+</html>

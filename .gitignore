@@ -1,0 +1,22 @@
+# Generated datasets (large files - run generate_dataset.py to recreate)
+dataset/
+
+# Generated results (run model.py to recreate)
+results/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Virtual environments
+venv/
+env/
+.env
+
+# IDE / OS
+.vscode/
+.idea/
+*.DS_Store
+Thumbs.db
